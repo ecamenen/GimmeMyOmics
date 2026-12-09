@@ -102,7 +102,7 @@ boxplot(log10(assays(dea)[["cooks"]]), range=0, las=2)
 
 # PCA plot
 ```{r, message = FALSE}
-count_normalized <- vst(dea, blind = FALSE)
+count_normalized0 <- vst(dea, blind = FALSE)
 conditions <- dea@design %>%
   as.character() %>%
   .[2] %>% 
@@ -111,51 +111,26 @@ conditions <- dea@design %>%
   str_trim() %>%
   unique()
 
+pca_data <- plotPCA(count_normalized0, intgroup = conditions[-3], returnData = TRUE)
 
-pca_data <- plotPCA(count_normalized, intgroup = conditions[-3], returnData = TRUE)
-
-rv <- rowVars(assay(count_normalized))
+count_normalized <- assay(count_normalized0)
+rv <- rowVars(count_normalized)
 select <- order(rv, decreasing = TRUE)[seq_len(500)]
-pca <- prcomp(t(assay(count_normalized)[select, ]))
 
+pca <- prcomp(t(count_normalized)[select, ])
 percentVar <- pca$sdev^2 / sum(pca$sdev^2)
 
-centroids <- pca_data %>%
-  group_by(group) %>%
-  summarise(PC1 = mean(PC1), PC2 = mean(PC2))
-
-ggplot(pca_data, aes(PC1, PC2, color = group)) +
-  geom_point(size = 3) +
-  stat_ellipse() +
-  geom_point(
-    data = centroids,
-    aes(PC1, PC2, color = group),
-    shape = 4, size = 5, stroke = 1.5
-  ) +
-  labs(
-    x = paste0("PC1: ", round(percentVar[1] * 100), "% variance"),
-    y = paste0("PC2: ", round(percentVar[2] * 100), "% variance")
-  ) +
-  theme_custom() +
-  scale_color_discrete(type = palette_discrete())
-
+plot_pca_dea(pca_data, percentVar)
 ```
 
 ```{r}
-sampleDists <- dist(t(assay(count_normalized)))
-pheatmap(
-  as.matrix(sampleDists) %>%
-  set_rownames(pull(metadata_samples, 1)),
-  clustering_distance_rows = sampleDists,
-  clustering_distance_cols = sampleDists,
-  col = colorRampPalette(rev(brewer.pal(9, "Reds")))(255)
-)
+plot_heatmap_dea(count_normalized, metadata_samples)
 ```
 
 # Normalized plot
 ```{r, eval = FALSE}
 library(vsn)
-meanSdPlot(assay(count_normalized))
+meanSdPlot(count_normalized)
 ```
 
 ```{r, eval = FALSE}
@@ -271,7 +246,7 @@ df <- plotCounts(
 
 top_genes[seq(3), "description"]
 
-map(seq(3), ~plot_counts(top_genes[.,], name_id = name_id)) -> pp
+map(seq(3), ~plot_counts(dea, name_id = name_id)) -> pp
 pp[[1]] + pp[[2]] + pp[[3]]
 ```
 
@@ -287,7 +262,7 @@ pp[[1]] + pp[[2]] + pp[[3]]
 ```
 
 ```{r}
-plot_heatmap(top_genes, metadata_samples, count_normalized)
+plot_heatmap_dea(count_normalized, metadata_samples, gene = pull(top_genes, name_id))
 ```
 
 ```{r}
