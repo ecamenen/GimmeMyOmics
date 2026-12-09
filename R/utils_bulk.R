@@ -679,6 +679,34 @@ plot_heatmap <- function(
 }
 
 #' @export
+plot_heatmap_dea <- function(x, metadata, colour = palette_discrete()) {
+  sampleDists <- dist(t(x))
+  ann <- data.frame(
+    condition = metadata$condition,
+    row.names = rownames(metadata)
+  )
+  conditions <- unique(as.character(ann$condition))
+  ann_colors <- setNames(
+    colour[seq_along(conditions)],
+    conditions
+  ) %>%
+    list(
+      condition = .
+    )
+  
+  plot.new()
+  pheatmap(
+    as.matrix(sampleDists) %>%
+      set_rownames(colnames(x)),
+    clustering_distance_rows = sampleDists,
+    clustering_distance_cols = sampleDists,
+    annotation_col = ann,
+    annotation_colors = ann_colors,
+    color = colorRampPalette(rev(brewer.pal(9, "Reds")))(255)
+  )
+}
+
+#' @export
 extract_combination <- function(gene_lists, top_n = Inf) {
   long_df <- gene_lists %>%
     tibble::enframe(name = "group", value = "gene") %>%
@@ -771,4 +799,138 @@ format_limma <- function(x, ...) {
     baseMean = AveExpr
   ) %>%
     format_dea(...)
+}
+
+#' @export
+plot_pca_dea <- function(x, percentVar) {
+  centroids <- x %>%
+    group_by(group) %>%
+    summarise(PC1 = mean(PC1), PC2 = mean(PC2))
+  
+  ggplot(x, aes(PC1, PC2, color = group)) +
+    geom_point(size = 3) +
+    stat_ellipse() +
+    geom_point(
+      data = centroids,
+      aes(PC1, PC2, color = group),
+      shape = 4, size = 5, stroke = 1.5
+    ) +
+    labs(
+      x = paste0("PC1: ", round(percentVar[1] * 100), "% variance"),
+      y = paste0("PC2: ", round(percentVar[2] * 100), "% variance")
+    ) +
+    theme_classic() +
+    theme_custom() +
+    scale_color_discrete(type = palette_discrete())
+}
+
+#' @export
+format_edgeR <- function(x, ...) {
+  rename(
+    x,
+    padj = FDR,
+    log2FoldChange = logFC,
+    pvalue = PValue
+  ) %>%
+    mutate(
+      baseMean = 2^logCPM
+    ) %>%
+    format_dea(...)
+}
+
+#' @export
+plot_boxplot_samples <- function(x) {
+  as.data.frame(x) %>%
+    pivot_longer(
+      cols = everything(),
+      names_to = "Sample",
+      values_to = "counts"
+    ) %>%
+  ggplot(aes(x = Sample, y = counts)) +
+    geom_boxplot(
+      fill = "skyblue",
+      color = "black",
+      outlier.size = 0.2
+    ) +
+    labs(
+      title = "Expression distribution per sample",
+      x = "Samples",
+      y = "Normalized counts"
+    ) +
+    theme_classic() +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1)
+    )
+}
+
+#' @export
+top_var_counts <- function(x, n = 500) {
+  rv <- rowVars(x)
+  select <- order(rv, decreasing = TRUE)[seq_len(500)]
+  x[select, ]
+}
+
+
+#' @export
+plot_counts_edger <- function(x, id, metadata = NULL, ...) {
+  res <- cpm(x, normalized.lib.sizes = TRUE)
+  
+  stopifnot(id %in% rownames(x))
+  
+  df <- data.frame(
+    count     = res[id, ],
+    condition = dea$samples$condition
+  )
+  
+  conds <- unique(as.character(df$condition))
+  wide  <- sapply(conds, function(cn) ifelse(df$condition == cn, df$count, NA))
+  rownames(wide) <- rownames(df)
+  
+  if (!is.null(metadata)) {
+    id <- filter(metadata, ensembl_gene_id  == id) %>%
+      pull(gene_name)
+  }
+  
+  plot_violin(
+    as.data.frame(wide),
+    title = id,
+    pch_size = 4,
+    ...
+  )
+}
+
+#' @export
+plot_heatmap_dea <- function(x, metadata, colour = palette_discrete(), gene = NULL) {
+  sampleDists <- dist(t(x))
+  if (!is.null(gene)) {
+    df <- x[gene, , drop = FALSE]
+    geneDists <- dist(df)
+    treeheight_row <- 50
+  } else {
+    geneDists <- sampleDists
+    df <- as.matrix(sampleDists) %>%
+      set_rownames(colnames(x))
+    treeheight_row <- 0
+  }
+  ann <- data.frame(
+    condition = metadata$condition,
+    row.names = rownames(metadata)
+  )
+  conditions <- unique(as.character(ann$condition))
+  ann_colors <- setNames(
+    colour[seq_along(conditions)],
+    conditions
+  ) %>%
+    list(condition = .)
+  
+  plot.new()
+  pheatmap(
+    df,
+    clustering_distance_rows = geneDists,
+    clustering_distance_cols = sampleDists,
+    annotation_col = ann,
+    annotation_colors = ann_colors,
+    treeheight_row = treeheight_row,
+    color = colorRampPalette(rev(brewer.pal(9, "Reds")))(255)
+  )
 }
