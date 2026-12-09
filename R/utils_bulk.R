@@ -67,20 +67,22 @@ format_dea <- function(
             tmp,
             metadata_genes,
             by = name_id
-        )
+        ) %>%
+          mutate(
+            gene_name = str_remove_all(gene_name, "_\\d+")
+          ) %>%
+          relocate("gene_name")
     }
         res <- mutate(
             tmp,
             log10p = -log10(padj),
-            gene_name = str_remove_all(gene_name, "_\\d+"),
             Expression = case_when(
                 log2FoldChange >= fc_threshold & padj <= p_threshold ~ "Up-regulated",
                 log2FoldChange <= -fc_threshold & padj <= p_threshold ~ "Down-regulated",
                 TRUE ~ "ns"
             ),
             padj = ifelse(padj == 0, min(padj[padj > 0], na.rm = TRUE), padj)
-        )  %>%
-          relocate("gene_name") %>%
+        ) %>%
           as_tibble() 
         
         if (filtered) {
@@ -657,7 +659,7 @@ plot_heatmap <- function(
     colour = colorRampPalette(brewer.pal(9, "Reds"))(255),
     ...
 ) {
-    gene_counts <- assay(count_normalized)[pull(x, "ensembl_gene_id"), ] %>%
+    gene_counts <- x[gene, ] %>%
     set_colnames(pull(metadata_samples, 1)) %>%
     set_rownames(pull(x, "gene_name"))
 
