@@ -1,0 +1,245 @@
+---
+title: "Differential expression analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Differential expression analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+set.seed(123)
+library("GimmeMyOmics")
+library("GimmeMyPlot")
+library("edgeR")
+library("magrittr")
+library("RColorBrewer")
+genome_species <- "hsapiens"
+# genome_species <- "mmusculus"
+genome_version <- 113
+fc_threshold <- 2
+fc_threshold <- log2(fc_threshold)
+p_threshold <- 0.05
+```
+
+```{r}
+data("tnbc_neutrophils")
+(gene_count_raw <- tnbc_neutrophils$gene_counts)
+metadata_samples <- tnbc_neutrophils$metadata %>%
+        as.data.frame() %>%
+        mutate(across(everything(), as.factor)) %>%
+        column_to_rownames("id")
+metadata_samples$condition <- relevel(metadata_samples$condition, ref = "HD")
+
+data("biomart_annotation")
+(annotation <- biomart_annotation[[paste(genome_species, genome_version, sep = "_")]])
+
+name_id <- "ensembl_gene_id"
+# name_id <- "gene_name"
+metadata_genes <- filter(annotation, !duplicated(ensembl_gene_id)) %>% 
+    left_join(gene_count_raw, ., by = name_id) %>%
+    select(colnames(annotation))
+```
+
+```{r}
+pull(metadata_genes, "chromosome_name") %>% table()
+pull(metadata_genes, "gene_biotype") %>% 
+    fct_count() %>% 
+    arrange(desc(n)) %>% 
+    print(n = 50)
+```
+
+```{r}
+stopifnot("ensembl_gene_id" %in% colnames(gene_count_raw))
+stopifnot("condition" %in% colnames(metadata_samples))
+```
+
+# Data preparation
+```{r}
+gene_count <- gene_count_raw %>%
+  as.data.frame() %>%
+  column_to_rownames(name_id) %>%
+  round()
+
+stopifnot(all(rownames(metadata_samples) == colnames(gene_count)))
+table(metadata_samples$condition)
+metadata_samples <- metadata_samples[colnames(gene_count), , drop = FALSE]
+```
+
+```{r}
+stopifnot(
+    !anyNA(gene_count),
+    # all(is.finite(gene_count)),
+    all(gene_count >= 0),
+    all(gene_count == round(gene_count)),
+    !anyDuplicated(rownames(gene_count)),
+    !anyDuplicated(colnames(gene_count))
+)
+```
+
+### Design
+```{r}
+design <- model.matrix(~ condition, data = metadata_samples)
+stopifnot(qr(design)$rank == ncol(design))
+```
+
+### DGEList
+```{r}
+dea_df <- DGEList(
+    counts = gene_count,
+    group = metadata_samples$condition
+)
+dea_df$samples$condition <- metadata_samples$condition
+```
+
+### QC before
+```{r}
+log2(dea_df$counts + 1) %>%
+    top_var_genes() %>%
+    plot_boxplot_samples()
+mds <- plotMDS(dea_df)
+data.frame(
+    PC1 = mds$x,
+    PC2 = mds$y,
+    group = metadata_samples$condition
+) %>%
+    plot_pca_dea(mds$var.explained)
+```
+
+### Filtering
+```{r}
+keep <- filterByExpr(
+    dea_df,
+    group = metadata_samples$condition
+)
+nrow(gene_count)
+sum(keep)
+round(sum(keep) / nrow(gene_count) * 100, 1)
+
+dea_df <- dea_df[keep, , keep.lib.sizes = FALSE]
+```
+
+## Normalization
+```{r}
+dea <- calcNormFactors(dea_df, method = "TMM")
+dea$samples[, c("lib.size", "norm.factors")]
+count_normalized0 <- cpm(dea, log = TRUE)
+count_normalized <- top_var_counts(count_normalized0)
+```
+
+## QC after
+```{r}
+plot_boxplot_samples(count_normalized)
+# plot_violin(as.data.frame(lcpm_tmm))
+
+mds <- plotMDS(dea, top = 500)
+data.frame(
+    PC1 = mds$x,
+    PC2 = mds$y,
+    group = metadata_samples$condition
+) %>%
+    plot_pca(mds$var.explained)
+
+plot_heatmap_dea(count_normalized, metadata_samples)
+```
+
+### Dispersion
+```{r}
+dea <- estimateDisp(dea, design, robust = TRUE)
+cat("Coefficient de variation biologique commun :", sqrt(dea$common.dispersion), "\n")
+plotBCV(dea)
+```
+
+### Modelling
+```{r, message = FALSE, warning=FALSE}
+dea <- glmQLFit(dea, design, robust = TRUE) %>%
+  glmQLFTest(coef = colnames(design)[2])
+plotQLDisp(dea)
+```
+
+### MD plot
+```{r}
+dea %>%
+  plotMD(status = decideTests(.))
+abline(h = c(-1, 1), col = "blue", lty = 2)
+```
+
+### Formatting
+```{r}
+dea_raw <- topTags(
+        qlf,
+        n = Inf
+    ) %>% 
+    pluck("table")
+
+dea_pretty <- format_edgeR(
+    dea_raw,
+    metadata_genes, 
+    fc_threshold = fc_threshold, 
+    p_threshold = p_threshold,
+    name_id = name_id
+)
+# use_data(dea_pretty, overwrite = TRUE)
+
+table(pull(dea_pretty, "Expression")) %>% 
+  as.data.frame() %>% 
+  kable0()
+```
+
+### Volcano plot
+```{r, message = FALSE, warning = FALSE, fig.width=7, fig.height=5}
+top_genes <- top_genes(
+    dea_pretty,
+     fc_threshold = fc_threshold,
+     p_threshold = p_threshold,
+     n = 15
+)
+volcano_plot(
+  dea_pretty,
+  top_genes = top_genes,
+  fc_threshold = fc_threshold,
+  p_threshold = p_threshold
+)
+```
+
+```{r, eval = FALSE}
+library("rvest")
+(top_description <- top_genes %>% 
+     pull(1) %>% 
+     map(~ncbi_description(., annotation)) %>%
+     list.rbind()
+)
+```
+
+```{r, message=FALSE, warning=FALSE, eval = FALSE}
+top_genes[seq(3), "description"]
+
+map(seq(3), ~slice(top_genes, .) %>% pull(name_id) %>% plot_counts_edger(dea, ., metadata_genes)) -> pp
+pp[[1]] + pp[[2]] + pp[[3]]
+```
+
+```{r}
+(table_dea <- print_dea(dea_pretty))
+# write_delim(table_dea, "dea.csv", delim = ";", col_names = TRUE)
+```
+
+### Heatmap
+```{r}
+# filter(metadata_genes, gene_name %in% c("DDX3Y", "XIST")) %>% 
+#     plot_heatmap(metadata_samples, count_normalized)
+```
+
+```{r, eval = FALSE}
+plot_heatmap_dea(count_normalized0, metadata_samples, gene = pull(top_genes, name_id))
+```
+
+```{r}
+sessionInfo()
+```
