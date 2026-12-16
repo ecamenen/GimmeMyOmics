@@ -114,10 +114,10 @@ conditions <- dea@design %>%
 pca_data <- plotPCA(count_normalized0, intgroup = conditions[-3], returnData = TRUE)
 
 count_normalized <- assay(count_normalized0)
-rv <- rowVars(count_normalized)
-select <- order(rv, decreasing = TRUE)[seq_len(500)]
 
-pca <- prcomp(t(count_normalized)[select, ])
+pca <- top_var_counts(count_normalized) %>%
+  t() %>% 
+  prcomp()
 percentVar <- pca$sdev^2 / sum(pca$sdev^2)
 
 plot_pca_dea(pca_data, percentVar)
