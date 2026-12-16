@@ -102,7 +102,7 @@ dea_df$samples$condition <- metadata_samples$condition
 ### QC before
 ```{r}
 log2(dea_df$counts + 1) %>%
-    top_var_genes() %>%
+    top_var_counts() %>%
     plot_boxplot_samples()
 mds <- plotMDS(dea_df)
 data.frame(
@@ -145,7 +145,7 @@ data.frame(
     PC2 = mds$y,
     group = metadata_samples$condition
 ) %>%
-    plot_pca(mds$var.explained)
+    plot_pca_dea(mds$var.explained)
 
 plot_heatmap_dea(count_normalized, metadata_samples)
 ```
@@ -174,7 +174,7 @@ abline(h = c(-1, 1), col = "blue", lty = 2)
 ### Formatting
 ```{r}
 dea_raw <- topTags(
-        qlf,
+        dea,
         n = Inf
     ) %>% 
     pluck("table")
