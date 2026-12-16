@@ -874,14 +874,18 @@ top_var_counts <- function(x, n = 500) {
 
 
 #' @export
-plot_counts_edger <- function(x, id, metadata = NULL, ...) {
-  res <- cpm(x, normalized.lib.sizes = TRUE)
+plot_counts_edger <- function(x, id, metadata = NULL, normalized = FALSE, condition = dea$samples$condition, ...) {
+  if (!normalized) {
+    res <- cpm(x, normalized.lib.sizes = TRUE)
+  } else {
+    res <- x
+  }
   
   stopifnot(id %in% rownames(x))
   
   df <- data.frame(
     count     = res[id, ],
-    condition = dea$samples$condition
+    condition = condition
   )
   
   conds <- unique(as.character(df$condition))
