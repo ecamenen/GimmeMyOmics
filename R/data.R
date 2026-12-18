@@ -2,6 +2,9 @@
 #'
 #' A dataset containing bulk RNA sequencing (RNA-seq) data from neutrophils isolated from patients with metastatic triple-negative breast cancer (mTNBC) and healthy donors (HDs). The dataset highlights systemic immune alterations and changes in neutrophil functionality in TNBC.
 #'
+#' @name tnbc_neutrophils
+#' @docType data
+#' 
 #' @format A `list` containing two elements:
 #' \describe{
 #'   \item{gene_counts}{A `tibble` with 23,567 rows (genes) and 15 columns:
@@ -41,6 +44,9 @@
 #'
 #' A dataset containing gene annotations for two species (*Homo sapiens* and *Mus musculus*) retrieved from Ensembl using the `biomaRt` package. The annotations include gene IDs, gene names, descriptions, chromosomal locations, and biotypes.
 #'
+#' @name biomart_annotation
+#' @docType data
+#' 
 #' @format A named `list` of length 2, where each element is a `tibble` containing gene annotations for a specific species and Ensembl version:
 #' \describe{
 #'   \item{hsapiens_113}{A `tibble` with 86,402 rows and 7 columns:

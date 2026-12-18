@@ -1,8 +1,8 @@
 ---
-title: "Differential expression analysis"
+title: "Differential expression analysis with EdgeR"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Differential expression analysis}
+  %\VignetteIndexEntry{Differential expression analysis with EdgeR}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

@@ -659,7 +659,7 @@ plot_heatmap <- function(
     colour = colorRampPalette(brewer.pal(9, "Reds"))(255),
     ...
 ) {
-    gene_counts <- x[gene, ] %>%
+    gene_counts <- count_normalized[x, ] %>%
     set_colnames(pull(metadata_samples, 1)) %>%
     set_rownames(pull(x, "gene_name"))
 
@@ -711,7 +711,7 @@ plot_heatmap_dea <- function(x, metadata, colour = palette_discrete()) {
 #' @export
 extract_combination <- function(gene_lists, top_n = Inf) {
   long_df <- gene_lists %>%
-    tibble::enframe(name = "group", value = "gene") %>%
+    enframe(name = "group", value = "gene") %>%
     unnest_longer(gene)
   
   binary_df <- long_df %>%
@@ -726,7 +726,7 @@ extract_combination <- function(gene_lists, top_n = Inf) {
     ungroup()
   
   intersection_counts <- binary_df %>%
-    dplyr::count(combination, sort = TRUE)
+    count(combination, sort = TRUE)
   
   gene_labels <- binary_df %>%
     filter(combination %in% intersection_counts$combination) %>%
@@ -867,7 +867,7 @@ plot_boxplot_samples <- function(x) {
 
 #' @export
 top_var_counts <- function(x, n = 500) {
-  rv <- rowVars(x)
+  rv <- rowSums((x - rowMeans(x))^2) / (ncol(x) - 1)
   select <- order(rv, decreasing = TRUE)[seq_len(500)]
   x[select, ]
 }
